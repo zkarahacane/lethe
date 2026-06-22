@@ -1,0 +1,15 @@
+# SYNTHETIC FIXTURE — invented org namespace only (NO client repo content).
+# Reproduces the SPIKE-3 unknown-namespace recall shape: an org namespace that
+# the prior blanket-keep default silently KEPT instead of surfacing for review.
+# Labeled org token: "portefeuille".
+
+global:
+  namespace: portefeuille-prod
+
+app:
+  namespace: portefeuille-prod
+  replicaCount: 3
+
+worker:
+  namespace: portefeuille-prod
+  image: registry.example/worker:1.2.3

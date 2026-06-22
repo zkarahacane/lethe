@@ -1,0 +1,72 @@
+Lethe — internal/inspect noise gazetteer
+Provenance and license attribution (Phase 25, REQ-25-3)
+========================================================
+
+This file documents the upstream source and SPDX license of every dataset
+shipped in the Phase-25 precision noise gazetteer (internal/inspect/gazetteer.go)
+and the ecosystem allowlist expansion (internal/inspect/lexicon.go::ecosystemAllow).
+
+Every shipped dataset is permissively licensed (Apache-2.0 / MIT / BSD-3-Clause).
+No dataset derives from a share-alike or copyleft source. The license grep-gate
+in internal/inspect/gazetteer_test.go enforces this invariant at test time.
+
+Per-dataset provenance
+----------------------
+
+Dataset: packageNoiseRoots (language/SDK package & module short-names)
+  Source: WikiSER — well-known software ecosystem registry  [Apache-2.0]
+  Source: CNCF Landscape — cloud-native project index       [Apache-2.0]
+  Source: public language standard-library module names      [public fact]
+  SPDX:   Apache-2.0
+
+Dataset: protocolAbbrevRoots (protocol / transport / cert-auth abbreviations)
+  Source: public protocol & certificate abbreviations (IETF RFC vocabulary)
+  SPDX:   public-domain technical fact (treated as Apache-2.0-compatible)
+
+Dataset: fileExtFormatRoots (file-extension / data-format / public URL labels)
+  Source: public file-format and media-type tokens (IANA media types)
+  SPDX:   public-domain technical fact (treated as Apache-2.0-compatible)
+
+Dataset: ecosystemAllow expansion (CNCF / cloud / SDK well-known names)
+  Source: CNCF Landscape — cloud-native project index       [Apache-2.0]
+  Source: WikiSER — well-known software ecosystem registry  [Apache-2.0]
+  SPDX:   Apache-2.0
+
+Dataset: keywordStoplist (Phase 28 — language keyword / builtin / primitive-type names)
+  Source: public language grammar facts (Go / Java / C# / Python / JS / TS /
+          Rust / Kotlin / Scala keywords and primitive/builtin type names)
+  SPDX:   public-domain technical fact (treated as Apache-2.0-compatible)
+
+Dataset: vendorPrefixAllowlist (Phase 28 — vendor / framework / scope import prefixes)
+  Source: public ecosystem namespace facts (.NET BCL roots, NuGet vendor
+          namespace roots, JVM framework groups, npm scopes, Python framework
+          roots)
+  Source: WikiSER — well-known software ecosystem registry  [Apache-2.0]
+  Source: CNCF Landscape — cloud-native project index       [Apache-2.0]
+  SPDX:   Apache-2.0
+
+Dataset: cafAbbrevRoots (quick-260612-hyz — Azure CAF resource-type abbreviations)
+  Source: public Microsoft Cloud Adoption Framework naming-convention facts
+          (learn.microsoft.com, "Abbreviation examples for Azure resources")
+  SPDX:   public-domain technical fact (treated as Apache-2.0-compatible)
+
+Dataset: data/en-words.txt (quick-260612-hyz — embedded EN wordlist floor)
+  Source: BSD/macOS web2 wordlist (/usr/share/dict/words), public domain
+  Filter: ^[a-z]{3,10}$ (132,858 words, ~1.15MB)
+  Generated: 2026-06-12
+  SPDX:   public-domain
+
+Upstream attribution
+--------------------
+
+  WikiSER             — Apache-2.0
+  CNCF Landscape      — Apache-2.0
+
+License boundary
+----------------
+
+All shipped gazetteer data is sourced ONLY from permissively-licensed upstreams
+(Apache-2.0 / MIT / BSD-3-Clause) or is a trivially-public technical fact
+(standard-library module names, protocol abbreviations, file-format tokens). No
+shipped datum derives from a share-alike registry. This boundary protects the
+open-core distribution path and is enforced by an automated test gate.

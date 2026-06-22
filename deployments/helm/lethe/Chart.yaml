@@ -1,0 +1,28 @@
+apiVersion: v2
+name: lethe
+description: |
+  Self-hosted Git gateway that anonymizes source code on clone and
+  deanonymizes on push. Single-tenant or multi-tenant (Postgres-backed
+  management plane). Requires the system git binary at runtime — the image
+  ships git + git-http-backend.
+type: application
+
+# Chart version (SemVer 2) — bump on chart changes.
+version: 0.1.0
+
+# Application version this chart deploys (the Lethe gateway). Quote it so
+# numeric-looking tags stay strings.
+appVersion: "0.1.0"
+
+home: https://github.com/zkarahacane/lethe
+sources:
+  - https://github.com/zkarahacane/lethe
+keywords:
+  - git
+  - anonymization
+  - proxy
+  - gateway
+  - llm
+maintainers:
+  - name: Lethe maintainers
+    url: https://github.com/zkarahacane/lethe

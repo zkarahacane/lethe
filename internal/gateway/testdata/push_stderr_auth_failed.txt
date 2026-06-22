@@ -1,0 +1,2 @@
+remote: HTTP Basic: Access denied
+fatal: Authentication failed for 'https://upstream.example.com/org/repo.git/'

@@ -1,0 +1,25 @@
+# Example declarative tenant/repo registry (multi-tenant mode).
+#
+# Point LETHE_TENANTS_FILE at this document (or set
+# multiTenant.tenantsFile.enabled + configMap.tenantsYaml in the Helm chart)
+# and the gateway reconciles it into the Postgres-backed registry at boot.
+# Re-running with the same document is a no-op. Shape = config.TenantsConfig.
+#
+# - slug: URL-safe tenant id (lowercase alphanumerics + single hyphens). It is
+#   the FIRST path segment in /<tenant>/<repo>, e.g. /acme/payments/api.
+# - name: human-readable tenant/org name (required, non-empty).
+# - repos[].path: tenant-relative route segment (may contain slashes).
+# - repos[].upstream: real HTTPS Git URL the gateway proxies to (https only).
+tenants:
+  - slug: acme
+    name: Acme Corp
+    repos:
+      - path: payments/api
+        upstream: https://github.com/acme/payments.git
+      - path: web
+        upstream: https://github.com/acme/web.git
+  - slug: globex
+    name: Globex
+    repos:
+      - path: platform
+        upstream: https://github.com/globex/platform.git

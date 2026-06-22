@@ -1,0 +1,1 @@
+fatal: unable to access 'https://upstream.example.com/org/repo.git/': Could not resolve host: upstream.example.com

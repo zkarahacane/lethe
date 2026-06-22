@@ -1,0 +1,20 @@
+# SYNTHETIC FIXTURE — invented recurring org token only (NO client repo content).
+# Reproduces the SPIKE-3 recurring-non-dictionary-token recall shape: a short,
+# non-dictionary, acronym-shaped org token that recurs across many IaC values.
+# Labeled org token: "zorg".
+
+clusters:
+  - name: zorg-cluster-a
+    region: ch-gva-2
+  - name: zorg-cluster-b
+    region: ch-gva-2
+  - name: zorg-cluster-c
+    region: ch-gva-2
+
+services:
+  gateway:
+    host: zorg-gateway-prod
+  worker:
+    host: zorg-worker-prod
+  api:
+    host: zorg-api-prod

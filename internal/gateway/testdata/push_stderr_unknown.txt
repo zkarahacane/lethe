@@ -1,0 +1,2 @@
+remote: Internal Server Error
+error: failed to push some refs to 'git@upstream.example.com:org/repo.git'

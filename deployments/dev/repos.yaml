@@ -1,0 +1,9 @@
+# Lethe gateway repos.yaml — REQUIRED at boot even in multi-tenant mode.
+#
+# The config loader (internal/config/loader.go) mandates a repos.yaml; the file
+# must exist or the gateway fails to start. In the multi-tenant demo stack
+# (LETHE_MULTI_TENANT=1) the repo registry lives in Postgres and is managed via
+# `lethe-admin repo create` (see deployments/dev/seed.sh), so this static file is
+# intentionally empty — it satisfies the required-file check without declaring
+# any single-tenant routes.
+repos: []

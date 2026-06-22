@@ -1,0 +1,250 @@
+# Default values for the Lethe gateway chart.
+# Every Lethe environment variable is exposed below. See the env-var → value
+# mapping table in the repo README "Deployment" section.
+
+# -- Number of gateway replicas. NOTE: the on-disk anonymized bare-repo cache
+# (LETHE_CACHE_DIR) is per-pod state on a ReadWriteOnce PVC; running >1 replica
+# requires either a ReadWriteMany volume or accepting per-pod caches. Default 1.
+replicaCount: 1
+
+image:
+  # -- Container image repository holding both lethe-gateway and lethe-admin.
+  repository: ghcr.io/zkarahacane/lethe
+  # -- Image pull policy.
+  pullPolicy: IfNotPresent
+  # -- Image tag. Defaults to .Chart.AppVersion when empty.
+  tag: ""
+
+# -- imagePullSecrets for private registries.
+imagePullSecrets: []
+# -- Override the chart name portion of resource names.
+nameOverride: ""
+# -- Override the full resource name prefix.
+fullnameOverride: ""
+
+# ---------------------------------------------------------------------------
+# Core gateway configuration (single-tenant / always applicable).
+# ---------------------------------------------------------------------------
+lethe:
+  # -- LETHE_LISTEN_ADDR: git smart-HTTP listen address inside the pod.
+  listenAddr: ":8080"
+
+  # -- LETHE_CACHE_DIR: anonymized bare-repo cache root (backed by the PVC below).
+  cacheDir: "/var/lib/lethe"
+
+  # -- LETHE_CONFIG_DIR: where global.yaml / repos.yaml / tenants.yaml are
+  # mounted (the ConfigMap below mounts here).
+  configDir: "/etc/lethe"
+
+  # -- LETHE_TTL_SECONDS: cache freshness TTL in seconds (empty → gateway default 30s).
+  ttlSeconds: ""
+  # -- LETHE_LOCK_REAP_MINUTES: stale pipeline.lock reap age (empty → default 5).
+  lockReapMinutes: ""
+  # -- LETHE_PUSH_LOCK_REAP_MINUTES: stale push.lock reap age (empty → default 5).
+  pushLockReapMinutes: ""
+  # -- LETHE_REMOTE_USER_HEADER: reverse-proxy injected identity header
+  # (empty → default "X-Forwarded-User").
+  remoteUserHeader: ""
+
+  # -- LETHE_MAPPING_BACKEND: "postgres" (default) or "bolt". Multi-tenant
+  # REQUIRES "postgres".
+  mappingBackend: "postgres"
+
+  # LETHE_SECRET — HMAC pepper, REQUIRED. See secret.* below. Sourced from a
+  # Kubernetes Secret (created by this chart or referenced as existing); it is
+  # never set as a plain value here.
+
+  tls:
+    # -- Enable in-pod TLS (LETHE_TLS_CERT + LETHE_TLS_KEY). When false the
+    # gateway serves cleartext HTTP and TLS is expected to terminate at the
+    # Ingress / a fronting LB.
+    enabled: false
+    # -- Name of an existing Secret of type kubernetes.io/tls holding tls.crt
+    # and tls.key. Mounted read-only; LETHE_TLS_CERT/KEY point at the mount.
+    existingSecret: ""
+    mountPath: "/etc/lethe-tls"
+
+# ---------------------------------------------------------------------------
+# Multi-tenant platform (Milestone 2). When enabled:
+#   - sets LETHE_MULTI_TENANT=1 (REQUIRES postgres mapping backend),
+#   - exposes the management REST API on LETHE_API_ADDR via a second port/Service,
+#   - optionally reconciles a declarative tenants.yaml at boot.
+# ---------------------------------------------------------------------------
+multiTenant:
+  # -- Toggle multi-tenant mode. Requires lethe.mappingBackend=postgres.
+  enabled: false
+  # -- LETHE_API_ADDR: management REST API listen address (separate port).
+  apiAddr: ":8081"
+  tenantsFile:
+    # -- Reconcile a declarative tenants.yaml (LETHE_TENANTS_FILE) at boot. When
+    # enabled, put the document under configMap.tenantsYaml and it is mounted at
+    # ${configDir}/tenants.yaml.
+    enabled: false
+    # -- Filename within LETHE_CONFIG_DIR for the reconciled document.
+    fileName: "tenants.yaml"
+    # -- LETHE_TENANTS_PRUNE: "1" deletes declared-tenant repos absent from the
+    # document. Off by default (set true to opt in).
+    prune: false
+
+# ---------------------------------------------------------------------------
+# Postgres connection (required for the postgres mapping backend & multiTenant).
+# This chart does NOT deploy Postgres — point it at an external / managed /
+# CNPG instance. Host/port/db/user are plain config; the password comes from a
+# Secret (created here from secret.pgPassword, or referenced via existingSecret).
+# ---------------------------------------------------------------------------
+postgres:
+  # -- PGHOST.
+  host: "lethe-postgres"
+  # -- PGPORT.
+  port: 5432
+  # -- PGDATABASE.
+  database: "lethe_mapping"
+  # -- PGUSER.
+  user: "lethe"
+  # -- PGSSLMODE. Production should use "verify-full"; "disable" only for local.
+  sslMode: "require"
+
+# ---------------------------------------------------------------------------
+# Secrets — LETHE_SECRET (always) and PGPASSWORD (postgres backend).
+# ---------------------------------------------------------------------------
+secret:
+  # -- Reference an existing Secret instead of creating one. When set, the chart
+  # does not template a Secret and reads keys from this one.
+  existingSecret: ""
+  # -- Key in the (existing or created) Secret holding LETHE_SECRET.
+  secretKey: "lethe-secret"
+  # -- Key holding the Postgres password (PGPASSWORD).
+  pgPasswordKey: "pg-password"
+  # -- LETHE_SECRET value used ONLY when existingSecret is empty (chart creates
+  # the Secret). Generate with: openssl rand -hex 32. Prefer existingSecret +
+  # an external secrets operator in production.
+  letheSecret: ""
+  # -- PGPASSWORD value used ONLY when existingSecret is empty.
+  pgPassword: ""
+
+# ---------------------------------------------------------------------------
+# ConfigMap mounted at LETHE_CONFIG_DIR. Provide the YAML documents as strings.
+# global.yaml and repos.yaml drive the single-tenant routing/patterns;
+# tenantsYaml is the multi-tenant GitOps document (only mounted when
+# multiTenant.tenantsFile.enabled).
+# ---------------------------------------------------------------------------
+configMap:
+  # -- Contents of global.yaml (engine patterns / overlays). Empty → omitted.
+  globalYaml: ""
+  # -- Contents of repos.yaml (single-tenant routing table). Empty → omitted.
+  reposYaml: ""
+  # -- Contents of tenants.yaml (multi-tenant declarative registry). Mounted
+  # only when multiTenant.tenantsFile.enabled is true.
+  tenantsYaml: ""
+
+# ---------------------------------------------------------------------------
+# Persistence for LETHE_CACHE_DIR (the anonymized bare-repo cache).
+# ---------------------------------------------------------------------------
+persistence:
+  # -- Create a PersistentVolumeClaim for the cache dir. When false an emptyDir
+  # is used (cache is lost on pod restart — fine for ephemeral/dev).
+  enabled: true
+  # -- Use an existing PVC instead of creating one.
+  existingClaim: ""
+  # -- StorageClass for the PVC (empty → cluster default).
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  # -- Requested size for the cache volume.
+  size: 10Gi
+
+service:
+  # -- Service type for the git smart-HTTP port.
+  type: ClusterIP
+  # -- External port for the git service (maps to lethe.listenAddr).
+  port: 8080
+  # -- Optional fixed nodePort when type=NodePort.
+  nodePort: ""
+  annotations: {}
+
+# The management API gets its own Service when multiTenant.enabled is true.
+apiService:
+  # -- Service type for the management API port.
+  type: ClusterIP
+  # -- External port for the API service (maps to multiTenant.apiAddr).
+  port: 8081
+  nodePort: ""
+  annotations: {}
+
+ingress:
+  # -- Create an Ingress for the git smart-HTTP port. TLS termination is
+  # typically here when lethe.tls.enabled is false.
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: lethe.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS blocks (secretName + hosts). Empty → no TLS at the Ingress.
+  tls: []
+
+serviceAccount:
+  # -- Create a dedicated ServiceAccount.
+  create: true
+  # -- Name override; defaults to the fullname when empty.
+  name: ""
+  annotations: {}
+
+# Pod-level securityContext. fsGroup MUST match the volume owner so the
+# non-root container uid can write LETHE_CACHE_DIR. 65532 matches the image's
+# runtime uid/gid.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+
+# Container-level securityContext.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+# Liveness hits GET /healthz; readiness hits GET /readyz — both on the git port
+# (8080) and both unauthenticated even in multi-tenant mode (exempted from the
+# PAT middleware). /healthz is a static 200 strict-liveness probe (no deps).
+# /readyz checks ACTUAL readiness: in postgres mode it pings the pg pool under a
+# sub-second timeout (a degraded DB → 503 → pod removed from Service endpoints);
+# in bolt mode it returns 200 while the store is open.
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  initialDelaySeconds: 3
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# -- Extra environment variables (list of name/value or name/valueFrom).
+extraEnv: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}

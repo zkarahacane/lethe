@@ -1,0 +1,48 @@
+Lethe gateway "{{ .Release.Name }}" deployed to namespace "{{ .Release.Namespace }}".
+
+Git smart-HTTP listens on port {{ .Values.service.port }} (Service {{ include "lethe.fullname" . }}).
+{{- if .Values.multiTenant.enabled }}
+Management REST API listens on port {{ .Values.apiService.port }} (Service {{ include "lethe.fullname" . }}-api).
+{{- end }}
+
+1. Wait for the pod to become ready:
+
+   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "lethe.fullname" . }}
+
+2. Port-forward the git port locally:
+
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "lethe.fullname" . }} 8080:{{ .Values.service.port }}
+{{- if .Values.multiTenant.enabled }}
+
+3. Bootstrap the first tenant / user / token with lethe-admin. It connects
+   DIRECTLY to Postgres (PG* env), so run it as a one-off in the cluster:
+
+   kubectl -n {{ .Release.Namespace }} run lethe-admin --rm -it --restart=Never \
+     --image="{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}" \
+     --env PGHOST={{ .Values.postgres.host }} \
+     --env PGPORT={{ .Values.postgres.port }} \
+     --env PGDATABASE={{ .Values.postgres.database }} \
+     --env PGUSER={{ .Values.postgres.user }} \
+     --env PGSSLMODE={{ .Values.postgres.sslMode }} \
+     --env PGPASSWORD="$PGPASSWORD" \
+     --command -- lethe-admin tenant create --slug acme --name "Acme Corp"
+
+   Then create a user, a repo, a grant, and finally a token; the token's
+   plaintext PAT is printed ONCE on creation — copy it.
+
+4. Clone through the gateway with the PAT as the password (username = tenant slug):
+
+   git clone http://acme:<PAT>@localhost:8080/acme/<repo-path>
+{{- else }}
+
+3. Clone through the gateway (single-tenant routing comes from repos.yaml):
+
+   git clone http://localhost:8080/<repo-path>
+{{- end }}
+
+Health: GET /healthz on port {{ .Values.service.port }} (no auth required).
+{{- if not (or .Values.secret.existingSecret .Values.secret.letheSecret) }}
+
+WARNING: secret.letheSecret was empty and no existingSecret was set — render
+should have failed. Set one before deploying.
+{{- end }}

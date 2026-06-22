@@ -1,0 +1,37 @@
+# SYNTHETIC FIXTURE — invented org token only (NO client repo content).
+# SPIKE-3 §4 noise CLASS 3: protocol / transport / cert abbreviations
+# (amqp/mqtt/mtls/cors/ssl/snmp/dns/…) that enter the review queue as bare
+# candidates. This is an IaC (.yaml) file: the structured-naming detector mines
+# dash-delimited resource codes and surfaces the inner acronym-shaped segment as
+# a bare CategoryTerm review candidate. Every protocol token below is a PUBLIC
+# protocol abbreviation that lives in the Wave-1 protocolAbbrevRoots gazetteer, so
+# the whole-value arm of isGazetteerNoise auto-KEEPs/drops it. The single planted
+# SYNTHETIC org token is "zorg" (a non-dictionary org root that is NOT in any
+# gazetteer and MUST keep surfacing).
+#
+# NOTE: the structured codes deliberately avoid an env-word suffix
+# (-prod/-staging/-dev/-test) before the numeric index so the engine namespace
+# detector does not also tag them as namespaces — keeping the surfaced candidate
+# set to bare protocol TERMS (the class under test) plus the planted org token.
+#
+# expected-noise (gazetteer should auto-KEEP/drop these):
+#   amqp mqtt mtls cors ssl snmp dns ldap smtp
+# expected-signal (must STILL surface in top-N in both runs): zorg
+
+# Structured resource codes (CODE-ROLE-...-NN). The detector decomposes each and
+# surfaces the inner non-dictionary acronym segment for review.
+resources:
+  broker:    rsc-amqp-broker-node-01
+  telemetry: rsc-mqtt-sensor-node-02
+  mesh:      rsc-mtls-gateway-node-03
+  webgw:     rsc-cors-frontend-node-04
+  tlsterm:   rsc-ssl-terminator-node-05
+  monitor:   rsc-snmp-collector-node-06
+  resolver:  rsc-dns-resolver-node-07
+  directory: rsc-ldap-connector-node-08
+  mailer:    rsc-smtp-relay-node-09
+
+  # The single planted SYNTHETIC org token surfaces from its own structured code
+  # (the inner "zorg" segment).
+  ledger:    rsc-zorg-ledger-node-10
+  settle:    rsc-zorg-settlement-node-11

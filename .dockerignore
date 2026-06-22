@@ -1,0 +1,55 @@
+# Keep the build context small and reproducible. Only Go sources, go.mod/sum,
+# and the embedded migrations are needed by the builder stage.
+
+# VCS
+.git
+.gitignore
+
+# Built binaries at repo root (gitignored; never ship the host-built artifacts)
+/lethe-gateway
+/lethe-admin
+
+# Test artifacts
+*.test
+*.out
+*.prof
+
+# Large test fixtures (multi-hundred-MB shallow clone)
+test/fixtures/
+
+# Frontend toolchain & build output — the AUTHORITATIVE dist/ is produced fresh
+# inside the Docker node-builder stage (npm ci && npm run build) and COPYed into
+# the Go builder via `COPY --from=node-builder`. Excluding these from the host
+# build context means a developer's local node_modules or a stale/tampered local
+# dist/ can never be copied in and silently embedded (anti-stale-embed, threat
+# T-14-11). package.json/package-lock.json are deliberately NOT excluded so the
+# node-builder's `npm ci` has its lockfile; the Go stage's `COPY . .` then
+# carries the committed dist/.gitkeep placeholder only.
+web/console/node_modules/
+web/console/dist/
+
+# Local env / dev state (never bake secrets into an image layer)
+.env
+
+# Tooling / planning / agent state — irrelevant to the build
+.claude
+.planning
+.idea
+.vscode
+
+# Packaging artifacts that are not part of the Go build
+Dockerfile
+.dockerignore
+deployments
+compose.yaml
+Makefile
+README.md
+LICENSE
+CLAUDE.md
+
+# OS cruft
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

@@ -1,0 +1,16 @@
+# Node toolchain (build-time only — no Node runtime dependency)
+node_modules/
+
+# Vite build output — produced by `npm run build`, embedded by web/console/embed.go.
+# Keep the committed placeholder so a clean checkout still compiles the Go embed
+# (web/console/dist/.gitkeep is owned by plan 14-01 — never let it be removed).
+dist/
+!dist/.gitkeep
+
+# Vite / Vitest caches and coverage
+.vite/
+coverage/
+
+# Editor / OS noise
+*.local
+.DS_Store

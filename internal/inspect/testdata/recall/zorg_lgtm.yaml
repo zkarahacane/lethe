@@ -1,0 +1,12 @@
+# SYNTHETIC FIXTURE — invented org root only (NO client repo content).
+# Reproduces the SPIKE-3 best-case shape that must STAY caught: a `.local`-anchored
+# IaC service FQDN carrying an org root inside a K8s svc name + namespace.
+# Labeled org token: "zorg" (invented org root).
+
+monitoring:
+  loki:
+    gatewayHost: loki-gateway-http.system-zorg-lgtm-loki.svc.cluster.local
+  grafana:
+    serviceHost: grafana.system-zorg-lgtm.svc.cluster.local
+  mimir:
+    ingesterHost: mimir-ingester.system-zorg-lgtm-mimir.svc.cluster.local

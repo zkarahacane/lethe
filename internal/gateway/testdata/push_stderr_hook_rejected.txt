@@ -1,0 +1,4 @@
+remote: error: branch is protected
+To git@upstream.example.com:org/repo.git
+ ! [remote rejected] main -> main (pre-receive hook declined)
+error: failed to push some refs to 'git@upstream.example.com:org/repo.git'

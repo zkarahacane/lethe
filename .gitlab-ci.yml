@@ -1,0 +1,202 @@
+# Lethe — GitLab CI/CD pipeline.
+#
+# Load-bearing invariant (D-11 / SC-4): the frontend `dist/` MUST be produced
+# BEFORE the Go build that embeds it via `//go:embed all:dist`
+# (web/console/embed.go). `build-gateway` declares `needs: [build-frontend]`,
+# which both (a) orders the jobs and (b) pulls the build-frontend artifact
+# (web/console/dist/) into build-gateway's workspace — preventing a
+# missing-dist embed panic AND a stale-dist silent embed.
+#
+# The `test` job is deliberately independent of `build-frontend`: the Go layer
+# compiles against the committed `web/console/dist/.gitkeep` placeholder, so
+# `go test ./...` does not require the Vite build — keeping test feedback fast.
+
+stages:
+  - test
+  - build-frontend
+  - build-gateway
+  - e2e
+
+variables:
+  # Pure-Go static binaries (no libc) — matches the Dockerfile builder stage.
+  CGO_ENABLED: "0"
+  GOOS: linux
+
+# ---------------------------------------------------------------------------
+# test — Go unit tests. Independent of the frontend build (compiles against the
+# committed dist/.gitkeep placeholder). Runs in parallel with build-frontend.
+# ---------------------------------------------------------------------------
+test:
+  stage: test
+  image: golang:1.25-alpine
+  before_script:
+    - apk add --no-cache git ca-certificates
+  script:
+    - go vet ./...
+    - go test ./...
+  cache:
+    key:
+      files:
+        - go.sum
+    paths:
+      - .go/pkg/mod/
+
+# ---------------------------------------------------------------------------
+# test-frontend — Vue 3 type-check + unit tests (Node 22 LTS). Enforces the
+# TypeScript contract (D-08) and runs the Vitest specs the pipeline previously
+# never executed. Independent of build-frontend (no `needs`): it gates the green
+# TS/test contract in the `test` stage, in parallel with the Go `test` job,
+# BEFORE either build stage runs. A type error or a types.ts/Go-DTO contract
+# drift now fails CI instead of shipping silently in the embedded binary.
+# ---------------------------------------------------------------------------
+test-frontend:
+  stage: test
+  image: node:22-alpine
+  script:
+    - cd web/console
+    - npm ci
+    - npm run typecheck
+    - npm run test
+  cache:
+    key:
+      files:
+        - web/console/package-lock.json
+    paths:
+      - web/console/node_modules/
+
+# ---------------------------------------------------------------------------
+# build-frontend — Vue 3 + Vite SPA build (Node 22 LTS). `npm ci` installs the
+# committed, lockfile-pinned tree (reproducible — no unpinned install). The
+# produced dist/ is exposed as an artifact for build-gateway to embed.
+# ---------------------------------------------------------------------------
+build-frontend:
+  stage: build-frontend
+  image: node:22-alpine
+  script:
+    - cd web/console
+    - npm ci
+    - npm run build
+  artifacts:
+    name: "console-dist-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - web/console/dist/
+    expire_in: 1 week
+  cache:
+    key:
+      files:
+        - web/console/package-lock.json
+    paths:
+      - web/console/node_modules/
+
+# ---------------------------------------------------------------------------
+# bundle-gate (SC#4, D-09) — assert a CLEAN-build console dist is < 5 MB. THIN
+# PORTABLE WRAPPER around the local `make bundle-gate` / `du -sm dist` assertion
+# (the local command is authoritative — no acceptance criterion depends on this
+# CI job running). Runs in the build-frontend stage but declares NO `needs` on the
+# fast test jobs, so it never slows test/test-frontend. Empties the committed dist
+# (keeping .gitkeep) before the clean build because vite has emptyOutDir:false.
+# The awk gate exits non-zero at >= 5 MB.
+# ---------------------------------------------------------------------------
+bundle-gate:
+  stage: build-frontend
+  image: node:22-alpine
+  script:
+    - cd web/console
+    - find dist -mindepth 1 ! -name '.gitkeep' -delete 2>/dev/null || true
+    - npm ci
+    - npm run build
+    - 'du -sm dist | awk ''{ if ($1 >= 5) { print "FAIL - dist is " $1 " MB (>= 5 MB ceiling)"; exit 1 } else { print "OK - dist is " $1 " MB (< 5 MB)" } }'''
+  cache:
+    key:
+      files:
+        - web/console/package-lock.json
+    paths:
+      - web/console/node_modules/
+
+# ---------------------------------------------------------------------------
+# build-gateway — static Go build that embeds the frontend. `needs:
+# [build-frontend]` enforces ordering AND pulls the fresh web/console/dist/
+# artifact into this job's workspace, so `//go:embed all:dist` embeds the
+# just-built SPA (D-11, SC-4). Builds both shipped binaries.
+# ---------------------------------------------------------------------------
+build-gateway:
+  stage: build-gateway
+  image: golang:1.25-alpine
+  needs:
+    - build-frontend
+  before_script:
+    - apk add --no-cache git ca-certificates
+  script:
+    - go build -trimpath -ldflags="-s -w" -o lethe-gateway ./cmd/lethe-gateway
+    - go build -trimpath -ldflags="-s -w" -o lethe-admin   ./cmd/lethe-admin
+  artifacts:
+    name: "lethe-binaries-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - lethe-gateway
+      - lethe-admin
+    expire_in: 1 week
+  cache:
+    key:
+      files:
+        - go.sum
+    paths:
+      - .go/pkg/mod/
+
+# ---------------------------------------------------------------------------
+# e2e (SC#3, D-07/D-08) — the Playwright critical journey against the COMPILED
+# gateway. THIN PORTABLE WRAPPER around the local `make e2e` / `npm run e2e`
+# command (the local path is authoritative — no acceptance criterion depends on
+# this CI job running). `needs: [build-gateway, build-frontend]` pulls the built
+# binaries (which already embed the fresh dist) and the dist artifact; a
+# `services: postgres` block provides the test DB. Declares NO change to the fast
+# test/test-frontend jobs (their independence is preserved). The script runs the
+# SAME `npm run e2e` the local path uses — global-setup boots the binary, waits on
+# :8080/readyz AND :8081/, seeds via lethe-admin, and drives the journey.
+# ---------------------------------------------------------------------------
+e2e:
+  stage: e2e
+  image: node:22
+  needs:
+    - build-gateway
+    - build-frontend
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    # Match compose.yaml / the gateway boot contract.
+    POSTGRES_USER: lethe
+    POSTGRES_PASSWORD: lethe
+    POSTGRES_DB: lethe_mapping
+    PGHOST: postgres
+    PGPORT: "5432"
+    PGDATABASE: lethe_mapping
+    PGUSER: lethe
+    PGPASSWORD: lethe
+    LETHE_PUBLIC_URL: "http://localhost:8081"
+    # E2E placeholder secret — never a real value (the engine only needs it non-empty).
+    LETHE_SECRET: "e2e-placeholder-not-a-real-secret"
+    # global-setup reads these to boot/seed the compiled binaries pulled from
+    # build-gateway (CI_PROJECT_DIR is the job workspace root).
+    LETHE_GATEWAY_BIN: "$CI_PROJECT_DIR/lethe-gateway"
+    LETHE_ADMIN_BIN: "$CI_PROJECT_DIR/lethe-admin"
+  before_script:
+    - chmod +x "$CI_PROJECT_DIR/lethe-gateway" "$CI_PROJECT_DIR/lethe-admin"
+  script:
+    - cd web/console
+    - npm ci
+    # Chromium-only (D-10); browsers are downloaded in CI, never committed.
+    - npx playwright install --with-deps chromium
+    # The SAME command the local `make e2e` path runs — portable wrapper.
+    - npm run e2e
+  artifacts:
+    when: on_failure
+    paths:
+      - web/console/playwright-report/
+      - web/console/test-results/
+    expire_in: 1 week
+  cache:
+    key:
+      files:
+        - web/console/package-lock.json
+    paths:
+      - web/console/node_modules/

@@ -1,0 +1,125 @@
+# Lethe — local DEMO stack (Docker Compose).
+#
+# This is now the full LOCAL DEMO of the Lethe product: Postgres + the
+# multi-tenant gateway + the embedded admin-console SPA, with a one-shot,
+# profile-gated auto-seed of a demo tenant. `make demo` boots it all and prints
+# working credentials.
+#
+# It REMAINS backward-compatible with the original postgres-only workflows: the
+# `postgres` service below is byte-identical to the prior single-service file, so
+# `docker compose up -d postgres`, `make e2e`, and the README dev onboarding keep
+# working unchanged.
+#
+# This is dev-only operator UX, not a production stack. Production (Helm /
+# Kubernetes / CNPG) belongs to Phase 7 Packaging.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: lethe
+      POSTGRES_PASSWORD: lethe
+      POSTGRES_DB: lethe_mapping
+    volumes:
+      - lethe_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lethe -d lethe_mapping"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  # Multi-tenant gateway + embedded admin-console SPA. Migrations run
+  # automatically on startup (golang-migrate, embedded iofs) — no separate
+  # migrate step. Every env uses ${VAR:-default} so the stack is zero-config
+  # (works with no .env file) yet fully overridable.
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080" # git smart-HTTP proxy
+      - "8081:8081" # management REST API + admin-console SPA
+    volumes:
+      # Fresh named volume inherits the image dir ownership for uid 65532 — no
+      # user override needed.
+      - lethe_cache:/var/lib/lethe
+      # The config loader requires a repos.yaml at boot even in multi-tenant mode
+      # (repos themselves live in Postgres, managed via lethe-admin). Mount a
+      # minimal empty one read-only to satisfy the required-file check.
+      - ./deployments/dev/repos.yaml:/etc/lethe/repos.yaml:ro
+    environment:
+      LETHE_SECRET: ${LETHE_SECRET:-dev-demo-secret-change-me-not-for-production}
+      LETHE_MULTI_TENANT: "1"
+      LETHE_LISTEN_ADDR: ":8080"
+      LETHE_API_ADDR: ":8081"
+      LETHE_MAPPING_BACKEND: postgres
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: lethe
+      PGPASSWORD: lethe
+      PGDATABASE: lethe_mapping
+      PGSSLMODE: disable
+      LETHE_DEV_INSECURE_COOKIES: "1" # console session cookies over plain HTTP on localhost
+      LETHE_LOG_FORMAT: text
+      # PAT-direct demo topology: there is NO trusted reverse proxy in front of the
+      # gateway to inject the X-Forwarded-User client-identity header, so the
+      # D-13/D-14 push guard would 401 every direct `git push` (clone-button URL,
+      # terminal, or VS Code) even with a valid PAT. The gateway already
+      # authenticates the client itself via PAT, so disable the proxy-identity
+      # requirement here; the push audit identity is then derived from the PAT
+      # principal. In a production deployment WITH a trusted proxy, leave this
+      # unset (defaults to X-Forwarded-User) so the two-identity invariant holds.
+      LETHE_REMOTE_USER_HEADER: "off"
+      # Advertised base for git-clone URLs shown in the console (My Account + the
+      # Clone button). It MUST point at the GIT smart-HTTP listener (:8080), NOT the
+      # management/console listener (:8081) — the console itself is reached
+      # same-origin on :8081, but `git clone` goes through :8080.
+      LETHE_PUBLIC_URL: ${LETHE_PUBLIC_URL:-http://localhost:8080}
+    healthcheck:
+      # alpine busybox wget; /readyz pings the PG pool → exit code IS readiness.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  # One-shot, idempotent demo seed via lethe-admin. profiles:[seed] means a plain
+  # `docker compose up` does NOT run it — it runs explicitly via
+  # `docker compose run --rm seed` (which `make demo` drives). This avoids
+  # surprise re-seed loops; both the make path and the manual
+  # `docker compose run --rm seed` path are supported.
+  seed:
+    # Same build as the gateway so this container ships lethe-admin. Repeating the
+    # build block is the cleanest portable compose idiom — both services build the
+    # same image.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      gateway:
+        condition: service_healthy # schema migrated + API up
+    profiles: ["seed"]
+    # Override the gateway ENTRYPOINT to run the host-mounted seed script.
+    entrypoint: ["/bin/sh", "/seed.sh"]
+    volumes:
+      - ./deployments/dev/seed.sh:/seed.sh:ro
+      - lethe_cache:/var/lib/lethe # creds file lands in the same volume the gateway uses
+    environment:
+      # lethe-admin talks to Postgres directly via libpq vars and needs LETHE_SECRET.
+      LETHE_SECRET: ${LETHE_SECRET:-dev-demo-secret-change-me-not-for-production}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: lethe
+      PGPASSWORD: lethe
+      PGDATABASE: lethe_mapping
+      PGSSLMODE: disable
+      LETHE_DEMO_UPSTREAM: ${LETHE_DEMO_UPSTREAM:-}
+
+volumes:
+  lethe_pgdata: {}
+  lethe_cache: {}

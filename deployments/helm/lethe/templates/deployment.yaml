@@ -1,0 +1,174 @@
+{{- include "lethe.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lethe.fullname" . }}
+  labels:
+    {{- include "lethe.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Cache PVC is ReadWriteOnce; Recreate avoids two pods racing for the volume.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lethe.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lethe.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # Roll pods when the config or secret content changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if not .Values.secret.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "lethe.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: gateway
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+            {{- if .Values.multiTenant.enabled }}
+            - name: api
+              containerPort: {{ .Values.apiService.port }}
+              protocol: TCP
+            {{- end }}
+          env:
+            # --- Core (always) ---
+            - name: LETHE_LISTEN_ADDR
+              value: {{ printf ":%d" (int .Values.service.port) | quote }}
+            - name: LETHE_CACHE_DIR
+              value: {{ .Values.lethe.cacheDir | quote }}
+            - name: LETHE_CONFIG_DIR
+              value: {{ .Values.lethe.configDir | quote }}
+            - name: LETHE_MAPPING_BACKEND
+              value: {{ .Values.lethe.mappingBackend | quote }}
+            {{- with .Values.lethe.ttlSeconds }}
+            - name: LETHE_TTL_SECONDS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.lethe.lockReapMinutes }}
+            - name: LETHE_LOCK_REAP_MINUTES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.lethe.pushLockReapMinutes }}
+            - name: LETHE_PUSH_LOCK_REAP_MINUTES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.lethe.remoteUserHeader }}
+            - name: LETHE_REMOTE_USER_HEADER
+              value: {{ . | quote }}
+            {{- end }}
+            # LETHE_SECRET (HMAC pepper) from the Secret.
+            - name: LETHE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lethe.secretName" . }}
+                  key: {{ .Values.secret.secretKey }}
+            {{- if .Values.lethe.tls.enabled }}
+            # --- TLS (both-or-neither) ---
+            - name: LETHE_TLS_CERT
+              value: {{ printf "%s/tls.crt" .Values.lethe.tls.mountPath | quote }}
+            - name: LETHE_TLS_KEY
+              value: {{ printf "%s/tls.key" .Values.lethe.tls.mountPath | quote }}
+            {{- end }}
+            {{- if eq .Values.lethe.mappingBackend "postgres" }}
+            # --- Postgres (libpq) ---
+            - name: PGHOST
+              value: {{ .Values.postgres.host | quote }}
+            - name: PGPORT
+              value: {{ .Values.postgres.port | quote }}
+            - name: PGDATABASE
+              value: {{ .Values.postgres.database | quote }}
+            - name: PGUSER
+              value: {{ .Values.postgres.user | quote }}
+            - name: PGSSLMODE
+              value: {{ .Values.postgres.sslMode | quote }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lethe.secretName" . }}
+                  key: {{ .Values.secret.pgPasswordKey }}
+            {{- end }}
+            {{- if .Values.multiTenant.enabled }}
+            # --- Multi-tenant platform ---
+            - name: LETHE_MULTI_TENANT
+              value: "1"
+            - name: LETHE_API_ADDR
+              value: {{ printf ":%d" (int .Values.apiService.port) | quote }}
+            {{- if .Values.multiTenant.tenantsFile.enabled }}
+            - name: LETHE_TENANTS_FILE
+              value: {{ printf "%s/%s" .Values.lethe.configDir .Values.multiTenant.tenantsFile.fileName | quote }}
+            {{- if .Values.multiTenant.tenantsFile.prune }}
+            - name: LETHE_TENANTS_PRUNE
+              value: "1"
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: cache
+              mountPath: {{ .Values.lethe.cacheDir }}
+            - name: config
+              mountPath: {{ .Values.lethe.configDir }}
+              readOnly: true
+            {{- if .Values.lethe.tls.enabled }}
+            - name: tls
+              mountPath: {{ .Values.lethe.tls.mountPath }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: cache
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "lethe.cacheClaimName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: config
+          configMap:
+            name: {{ include "lethe.configMapName" . }}
+        {{- if .Values.lethe.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.lethe.tls.existingSecret }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

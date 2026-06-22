@@ -1,0 +1,104 @@
+{
+  "version": "inspect.v1",
+  "repo": "test/payment-fixture",
+  "entities": [
+    {
+      "id": "CXLSUKZ2HLIBI===",
+      "fake_root": "solitude",
+      "candidates": [
+        {
+          "value": "payment.prod.internal",
+          "category": "fqdn",
+          "frequency": 2,
+          "file_spread": 2,
+          "suggestion": {
+            "fake": "solitude.prod.internal",
+            "confidence": "low",
+            "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+            "sub_mappings": [
+              {
+                "fake": "solitude"
+              }
+            ]
+          }
+        },
+        {
+          "value": "payment-cache-prod",
+          "category": "namespace",
+          "frequency": 1,
+          "file_spread": 1,
+          "suggestion": {
+            "fake": "solitude-cache-prod",
+            "confidence": "low",
+            "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+            "sub_mappings": [
+              {
+                "fake": "solitude"
+              }
+            ]
+          }
+        },
+        {
+          "value": "payment-service-prod",
+          "category": "namespace",
+          "frequency": 2,
+          "file_spread": 2,
+          "suggestion": {
+            "fake": "solitude-service-prod",
+            "confidence": "low",
+            "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+            "sub_mappings": [
+              {
+                "fake": "solitude"
+              }
+            ]
+          }
+        }
+      ],
+      "confidence": "low",
+      "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+      "checked": false
+    },
+    {
+      "id": "HVYTF25DP7SWC===",
+      "fake_root": "cluster",
+      "candidates": [
+        {
+          "value": "acme.prod.internal",
+          "category": "fqdn",
+          "frequency": 1,
+          "file_spread": 1,
+          "suggestion": {
+            "fake": "cluster.prod.internal",
+            "confidence": "low",
+            "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+            "sub_mappings": [
+              {
+                "fake": "cluster"
+              }
+            ]
+          }
+        },
+        {
+          "value": "acme-service-prod",
+          "category": "namespace",
+          "frequency": 1,
+          "file_spread": 1,
+          "suggestion": {
+            "fake": "cluster-service-prod",
+            "confidence": "low",
+            "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+            "sub_mappings": [
+              {
+                "fake": "cluster"
+              }
+            ]
+          }
+        }
+      ],
+      "confidence": "low",
+      "why": "unknown namespace — surfaced for manual review (not auto-applied)",
+      "checked": false
+    }
+  ]
+}

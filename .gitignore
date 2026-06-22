@@ -1,0 +1,76 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/lethe-gateway
+/lethe-admin
+# Throwaway binaries built by the local E2E run (plan 18-05).
+/lethe-gateway-e2e
+/lethe-admin-e2e
+
+# Test binary
+*.test
+
+# Output
+*.out
+*.prof
+
+# Go workspace
+go.work
+go.work.sum
+
+# Dependency directories
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# GSD state (auto-generated, session-specific)
+.planning/STATE.md
+
+# GSD scratch dir (work manifests, throwaway drafts — never commit)
+.planning/tmp/
+
+# Claude Code local config (personal model/effort prefs + local permissions).
+# Personal, not project policy — never commit. Project skills under .claude/
+# stay committable.
+.claude/settings.json
+.claude/settings.local.json
+
+# Local environment (auto-loaded by docker compose and IDEs; never commit)
+.env
+
+# Playwright E2E (plan 18-05): seeded fixtures + runner output must NEVER be
+# committed — the .state.json holds a live seed PAT and traces/reports may carry
+# it in a request header. Browser binaries are downloaded at runtime, not vendored.
+web/console/e2e/.state.json
+web/console/test-results/
+web/console/playwright-report/
+web/console/playwright/.cache/
+
+# Docs screenshot capture: the .state.json holds plaintext demo passwords for the
+# throwaway Acme tenant — never commit it. The generated PNGs under
+# docs/public/screenshots/ ARE committed (they are the docs content).
+web/console/docs-shots/.state.json
+
+# VitePress docs site (built output + local deps)
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+docs/node_modules/
+
+# Local docker compose override (dev-only). Holds GIT_SSL_NO_VERIFY for the
+# gitea-lab self-signed upstream round-trip test — must never be committed.
+compose.override.yaml
+
+# Throwaway spikes — may contain real client data; never commit
+/.planning/spikes/

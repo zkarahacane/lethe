@@ -1,0 +1,6 @@
+To git@upstream.example.com:org/repo.git
+ ! [rejected]        main -> main (non-fast-forward)
+error: failed to push some refs to 'git@upstream.example.com:org/repo.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. Integrate the remote changes (e.g.
+hint: 'git pull ...') before pushing again.
